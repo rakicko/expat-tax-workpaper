@@ -421,19 +421,41 @@ const [profile, setProfile] = useState<ClientProfile>(DEFAULT_PROFILE);
       
       {csvImportError && (
         <div className="mb-4 rounded-xl border border-rose-300 bg-rose-50 p-3 text-sm text-rose-950">
-          <div className="font-semibold">Greška pri CSV uvozu</div>
-          <p className="mt-1 text-xs">{csvImportError}</p>
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <div className="font-semibold">Greška pri CSV uvozu</div>
+              <p className="mt-1 text-xs">{csvImportError}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCsvImportError(null)}
+              className="shrink-0 rounded px-2 py-0.5 text-xs font-medium text-rose-900 hover:bg-rose-100"
+            >
+              Zatvori
+            </button>
+          </div>
         </div>
       )}
 
 {csvImportWarnings.length > 0 && (
         <div className="mb-4 rounded-xl border border-sky-300 bg-sky-50 p-3 text-sm text-sky-950">
-          <div className="font-semibold">CSV uvoz — napomene</div>
-          <ul className="mt-1 list-disc pl-5 text-xs">
-            {csvImportWarnings.map((w, i) => (
-              <li key={i}>{w}</li>
-            ))}
-          </ul>
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <div className="font-semibold">CSV uvoz — napomene</div>
+              <ul className="mt-1 list-disc pl-5 text-xs">
+                {csvImportWarnings.map((w, i) => (
+                  <li key={i}>{w}</li>
+                ))}
+              </ul>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCsvImportWarnings([])}
+              className="shrink-0 rounded px-2 py-0.5 text-xs font-medium text-sky-900 hover:bg-sky-100"
+            >
+              Zatvori
+            </button>
+          </div>
         </div>
       )}
 
@@ -441,8 +463,19 @@ const [profile, setProfile] = useState<ClientProfile>(DEFAULT_PROFILE);
       
       {exportError && (
         <div className="mb-4 rounded-xl border border-rose-300 bg-rose-50 p-3 text-sm text-rose-950">
-          <div className="font-semibold">Greška pri izvozu (.xlsx)</div>
-          <p className="mt-1 text-xs">{exportError}</p>
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <div className="font-semibold">Greška pri izvozu (.xlsx)</div>
+              <p className="mt-1 text-xs">{exportError}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setExportError(null)}
+              className="shrink-0 rounded px-2 py-0.5 text-xs font-medium text-rose-900 hover:bg-rose-100"
+            >
+              Zatvori
+            </button>
+          </div>
         </div>
       )}
 
