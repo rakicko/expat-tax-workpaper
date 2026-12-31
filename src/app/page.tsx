@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { buildAnonymizedCpaSummary } from "@/lib/cpa-summary";
 import { parseSmartAccountsCsv } from "@/lib/csv/smart-import";
 import type { FxExportAudit } from "@/lib/fx/rate-audit";
 import type { ClientProfile, ForeignAccount } from "@/lib/validation/schemas";
@@ -314,28 +315,11 @@ const [profile, setProfile] = useState<ClientProfile>(DEFAULT_PROFILE);
   
   async function handleCopyAnonymizedCpaSummary() {
     const list = Array.isArray(accounts) ? accounts : [];
-    const byCurrency = new Map<string, { count: number; maxLocal: number; endLocal: number }>();
-
-    for (const acc of list) {
-      const ccy = String(acc.currency || "UNK").toUpperCase();
-      const cur = byCurrency.get(ccy) ?? { count: 0, maxLocal: 0, endLocal: 0 };
-      cur.count += 1;
-      cur.maxLocal += Number(acc.maxBalanceLocal) || 0;
-      cur.endLocal += Number(acc.yearEndBalanceLocal) || 0;
-      byCurrency.set(ccy, cur);
-    }
-
-    const lines = [
-      `1040 Abroad — Anonymized CPA Summary (Tax Year: ${profile.taxYear})`,
-      `Accounts count: ${list.length}`,
-      ...Array.from(byCurrency.entries()).map(
-        ([ccy, v]) => `- ${ccy}: ${v.count} acct(s), max=${v.maxLocal.toFixed(2)}, yearEnd=${v.endLocal.toFixed(2)}`
-      ),
-      ...(fxAuditWarning ? [`FX Audit: ${fxAuditWarning.summaryMessage}`] : []),
-      "PII omitted: client name, code, full account/IBAN numbers.",
-    ];
-
-    const text = lines.join("\n");
+    const text = buildAnonymizedCpaSummary({
+      taxYear: profile.taxYear,
+      accounts: list,
+      ...(fxAuditWarning?.summaryMessage ? { fxAuditSummaryMessage: fxAuditWarning.summaryMessage } : {}),
+    });
     try {
       await navigator.clipboard.writeText(text);
     } catch {
