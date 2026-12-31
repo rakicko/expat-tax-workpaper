@@ -147,4 +147,41 @@ describe("workpaper pro modules", () => {
     });
     expect(lockedEur).toHaveLength(0);
   });
+
+  it("filters accounts by combined taxYear, currency, and fxStatus", () => {
+    const matched = filterAccounts(
+      baseAccounts,
+      {
+        taxYear: 2025,
+        currency: "RSD",
+        fxStatus: "FALLBACK",
+      },
+      ["RSD"]
+    );
+    expect(matched).toHaveLength(1);
+    expect(matched[0].id).toBe("2");
+
+    const mismatched = filterAccounts(
+      baseAccounts,
+      {
+        taxYear: 2024,
+        currency: "RSD",
+        fxStatus: "FALLBACK",
+      },
+      ["RSD"]
+    );
+    expect(mismatched).toHaveLength(0);
+
+    const allVerified = filterAccounts(
+      baseAccounts,
+      {
+        taxYear: "ALL",
+        currency: "ALL",
+        fxStatus: "VERIFIED",
+      },
+      ["RSD"]
+    );
+    expect(allVerified).toHaveLength(1);
+    expect(allVerified[0].id).toBe("1");
+  });
 });
