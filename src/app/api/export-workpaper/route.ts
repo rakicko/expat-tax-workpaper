@@ -76,10 +76,7 @@ export async function POST(req: Request) {
       ) => Promise<Record<string, unknown>>
     )(profile.taxYear, currencies, accounts);
 
-    const rawRates =
-      fxSnapshot && typeof fxSnapshot.rates === "object" && fxSnapshot.rates !== null
-        ? (fxSnapshot.rates as Record<string, unknown>)
-        : (fxSnapshot as Record<string, unknown>);
+    const rawRates: unknown = fxSnapshot;
 
     const numericRates: Record<string, number> = {};
     const entryRates: Record<string, FxRateEntry> = {};
@@ -142,7 +139,19 @@ export async function POST(req: Request) {
     summary.getCell("A1").alignment = { vertical: "middle", horizontal: "left", indent: 1 };
     summary.getRow(1).height = 30;
 
-    const summaryRows: Array<[string, string | number | { formula: string }, string?]> = [
+    const lastAccountRow = Math.max(2, accounts.length + 1);
+    const peakUsdTotal = Number(
+      accounts
+        .reduce((accSum, a) => accSum + a.maxBalanceLocal * (numericRates[a.currency] ?? 1), 0)
+        .toFixed(2)
+    );
+    const yearEndUsdTotal = Number(
+      accounts
+        .reduce((accSum, a) => accSum + a.yearEndBalanceLocal * (numericRates[a.currency] ?? 1), 0)
+        .toFixed(2)
+    );
+
+    const summaryRows: Array<[string, string | number | { formula: string; result?: number }, string?]> = [
       ["Client Code (Zero-PII)", profile.clientCode],
       ["Tax Year", profile.taxYear, "0"],
       ["Filing Status", profile.filingStatus],
@@ -153,12 +162,12 @@ export async function POST(req: Request) {
       ["FX Rate Source", ratesSummarySource],
       [
         "Aggregate Peak Balance (USD)",
-        { formula: "SUM(Accounts_MultiYear!G2:G1000)" },
+        { formula: `SUM(Accounts_MultiYear!G2:G${lastAccountRow})`, result: peakUsdTotal },
         "$#,##0.00",
       ],
       [
         "Aggregate Year-End Balance (USD)",
-        { formula: "SUM(Accounts_MultiYear!H2:H1000)" },
+        { formula: `SUM(Accounts_MultiYear!H2:H${lastAccountRow})`, result: yearEndUsdTotal },
         "$#,##0.00",
       ],
       ["FBAR Required (FinCEN 114)", fbarRequired ? "YES" : "NO"],
