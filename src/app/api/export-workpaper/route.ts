@@ -162,12 +162,12 @@ export async function POST(req: Request) {
     const lastAccountRow = Math.max(2, accounts.length + 1);
     const peakUsdTotal = Number(
       accounts
-        .reduce((accSum, a) => accSum + a.maxBalanceLocal * (numericRates[a.currency] ?? 1), 0)
+        .reduce((accSum, a) => accSum + a.maxBalanceLocal / (numericRates[a.currency] ?? 1), 0)
         .toFixed(2)
     );
     const yearEndUsdTotal = Number(
       accounts
-        .reduce((accSum, a) => accSum + a.yearEndBalanceLocal * (numericRates[a.currency] ?? 1), 0)
+        .reduce((accSum, a) => accSum + a.yearEndBalanceLocal / (numericRates[a.currency] ?? 1), 0)
         .toFixed(2)
     );
 
@@ -247,8 +247,8 @@ export async function POST(req: Request) {
         acc.accountNumberMasked,
         acc.currency,
         rate,
-        { formula: `ROUND(${acc.maxBalanceLocal}*F${rowIndex},2)` },
-        { formula: `ROUND(${acc.yearEndBalanceLocal}*F${rowIndex},2)` },
+        { formula: `ROUND(${acc.maxBalanceLocal}/F${rowIndex},2)` },
+        { formula: `ROUND(${acc.yearEndBalanceLocal}/F${rowIndex},2)` },
         { formula: `IF(G${rowIndex}>=10000,"CHECK","OK")` },
       ]);
       r.eachCell((cell, col) => {
