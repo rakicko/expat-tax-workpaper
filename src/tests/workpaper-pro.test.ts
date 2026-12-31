@@ -88,4 +88,50 @@ describe("workpaper pro modules", () => {
     expect(health.locked).toBe(1);
     expect(health.readyForExport).toBe(false);
   });
+
+  it("keeps locked accounts untouched during dry-run merge", () => {
+    const lockedAccounts: WorkpaperAccountLike[] = [
+      {
+        id: "locked-1",
+        taxYear: 2025,
+        bankName: "Erste",
+        country: "RS",
+        accountNumberMasked: "****4321",
+        accountType: "CHECKING",
+        ownership: "SOLE",
+        currency: "EUR",
+        maxBalanceLocal: 3200,
+        yearEndBalanceLocal: 2950,
+        locked: true,
+        fxSource: "LIVE",
+      },
+    ];
+
+    const report = buildCsvDryRun(
+      lockedAccounts,
+      [
+        {
+          taxYear: 2025,
+          bank: "Erste",
+          country: "RS",
+          accountMasked: "****4321",
+          currency: "EUR",
+          maxBalanceLocal: 9999,
+          yearEndBalanceLocal: 8888,
+        },
+      ],
+      2025
+    );
+
+    expect(report.mergedCount).toBe(0);
+    expect(report.skippedCount).toBe(1);
+    expect(report.newRows).toHaveLength(0);
+    expect(report.mergedAccounts[0]).toMatchObject({
+      id: "locked-1",
+      maxBalanceLocal: 3200,
+      yearEndBalanceLocal: 2950,
+      locked: true,
+    });
+    expect(report.reasons.some((r) => r.includes("zaključan"))).toBe(true);
+  });
 });
