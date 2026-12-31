@@ -61,6 +61,7 @@ const [csvImportWarnings, setCsvImportWarnings] = useState<string[]>([]);
 const [csvImportError, setCsvImportError] = useState<string | null>(null);
 const [fxAuditWarning, setFxAuditWarning] = useState<FxExportAudit | null>(null);
 const [isExporting, setIsExporting] = useState(false);
+const [exportError, setExportError] = useState<string | null>(null);
 const [profile, setProfile] = useState<ClientProfile>(DEFAULT_PROFILE);
   const [accounts, setAccounts] = useState<ForeignAccount[]>(DEFAULT_ACCOUNTS);
   const [csvErrors, setCsvErrors] = useState<CsvParseError[]>([]);
@@ -252,6 +253,7 @@ const [profile, setProfile] = useState<ClientProfile>(DEFAULT_PROFILE);
   
   async function handleExportWorkpaper(confirmFallback = false) {
     setIsExporting(true);
+    setExportError(null);
     try {
       const res = await fetch("/api/export-workpaper", {
         method: "POST",
@@ -283,7 +285,9 @@ const [profile, setProfile] = useState<ClientProfile>(DEFAULT_PROFILE);
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-      setFxAuditWarning(null);
+      setFxAuditWarning(null);    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Greška pri izvozu workpaper fajla.";
+      setExportError(msg);
     } finally {
       setIsExporting(false);
     }
@@ -434,7 +438,15 @@ const [profile, setProfile] = useState<ClientProfile>(DEFAULT_PROFILE);
       )}
 
 
-      {fxAuditWarning && (
+      
+      {exportError && (
+        <div className="mb-4 rounded-xl border border-rose-300 bg-rose-50 p-3 text-sm text-rose-950">
+          <div className="font-semibold">Greška pri izvozu (.xlsx)</div>
+          <p className="mt-1 text-xs">{exportError}</p>
+        </div>
+      )}
+
+{fxAuditWarning && (
         <div className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
           <div className="font-semibold">FX upozorenje pre izvoza</div>
           <p className="mt-1">{fxAuditWarning.summaryMessage}</p>
