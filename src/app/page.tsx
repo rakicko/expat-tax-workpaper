@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { parseSmartAccountsCsv } from "@/lib/csv/smart-import";
 import type { FxExportAudit } from "@/lib/fx/rate-audit";
 import type { ClientProfile, ForeignAccount } from "@/lib/validation/schemas";
 import { maskAccountNumber } from "@/lib/validation/schemas";
@@ -54,7 +55,8 @@ const DEFAULT_ACCOUNTS: ForeignAccount[] = [
 ];
 
 export default function HomePage() {
-  const [fxAuditWarning, setFxAuditWarning] = useState<FxExportAudit | null>(null);
+  const [csvImportWarnings, setCsvImportWarnings] = useState<string[]>([]);
+const [fxAuditWarning, setFxAuditWarning] = useState<FxExportAudit | null>(null);
 const [isExporting, setIsExporting] = useState(false);
 const [profile, setProfile] = useState<ClientProfile>(DEFAULT_PROFILE);
   const [accounts, setAccounts] = useState<ForeignAccount[]>(DEFAULT_ACCOUNTS);
@@ -284,6 +286,30 @@ const [profile, setProfile] = useState<ClientProfile>(DEFAULT_PROFILE);
     }
   }
 
+  
+  function handleSmartCsvTextImport(csvText: string) {
+    const report = parseSmartAccountsCsv(csvText);
+    setCsvImportWarnings(report.warnings);
+    if (report.rows.length > 0) {
+      setAccounts((prev) => {
+        const base = Array.isArray(prev) ? prev : [];
+        const stamped = report.rows.map((r, i) => ({
+            id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `csv-${Date.now()}-${i}`,
+            taxYear: r.taxYear ?? profile.taxYear,
+            bankName: r.bank,
+            country: r.country,
+            accountNumberMasked: r.accountMasked,
+            accountType: "CHECKING" as const,
+            ownership: "SOLE" as const,
+            currency: r.currency,
+            maxBalanceLocal: r.maxBalanceLocal,
+            yearEndBalanceLocal: r.yearEndBalanceLocal,
+          }));
+          return [...base, ...stamped];
+      });
+    }
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       {/* Sticky Top Bar */}
@@ -337,6 +363,18 @@ const [profile, setProfile] = useState<ClientProfile>(DEFAULT_PROFILE);
       </header>
 
       <main className="mx-auto max-w-7xl space-y-6 px-6 py-8">
+
+      {csvImportWarnings.length > 0 && (
+        <div className="mb-4 rounded-xl border border-sky-300 bg-sky-50 p-3 text-sm text-sky-950">
+          <div className="font-semibold">CSV uvoz — napomene</div>
+          <ul className="mt-1 list-disc pl-5 text-xs">
+            {csvImportWarnings.map((w, i) => (
+              <li key={i}>{w}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
 
       {fxAuditWarning && (
         <div className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
