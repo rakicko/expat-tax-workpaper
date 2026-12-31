@@ -12,6 +12,7 @@ import { evaluateFatca } from "@/lib/tax-engine/fatca";
 import { evaluateStreamlined } from "@/lib/tax-engine/streamlined";
 import { fetchTreasuryRatesForYear } from "@/lib/fx/treasury-client";
 import { resolveRateToUsd } from "@/lib/fx/rate-lookup";
+import { auditFxRatesForExport } from "@/lib/fx/rate-audit";
 
 const ExportRequestSchema = z.object({
   profile: ClientProfileSchema,
@@ -82,6 +83,7 @@ export async function POST(req: Request) {
     const entryRates: Record<string, FxRateEntry> = {};
     const rateSources = new Set<string>();
 
+    const auditItems: Array<{ currency: string; rate: number; source: string; asOf: string }> = [];
     for (const ccy of currencies) {
       const resolved = resolveRateToUsd(rawRates, ccy);
       numericRates[ccy] = resolved.rate;
@@ -92,6 +94,24 @@ export async function POST(req: Request) {
         recordDate: resolved.asOf || `${profile.taxYear}-12-31`,
         source: resolved.source,
       };
+      auditItems.push({
+        currency: ccy,
+        rate: resolved.rate,
+        source: resolved.source,
+        asOf: resolved.asOf,
+      });
+    }
+
+    const fxAudit = auditFxRatesForExport(auditItems);
+    const confirmedFallback = req.headers.get("x-confirm-fx-fallback") === "true";
+    if (fxAudit.status === "blocking" && !confirmedFallback) {
+      return NextResponse.json(
+        {
+          error: "FX_FALLBACK_CONFIRMATION_REQUIRED",
+          audit: fxAudit,
+        },
+        { status: 409 }
+      );
     }
 
     const fbarRaw = evaluateFbar(profile.taxYear, accounts, entryRates as never) as
@@ -160,6 +180,8 @@ export async function POST(req: Request) {
         `${profile.residesAbroad} / ${profile.meetsAbroadTest}`,
       ],
       ["FX Rate Source", ratesSummarySource],
+      ["FX Audit Status", fxAudit.status.toUpperCase()],
+      ["FX Audit Note", fxAudit.summaryMessage],
       [
         "Aggregate Peak Balance (USD)",
         { formula: `SUM(Accounts_MultiYear!G2:G${lastAccountRow})`, result: peakUsdTotal },
@@ -249,9 +271,18 @@ export async function POST(req: Request) {
 
     for (const ccy of currencies) {
       const resolved = resolveRateToUsd(rawRates, ccy);
+      const auditedItem = fxAudit.items.find((item) => item.currency === ccy);
       const r = fxSheet.addRow([ccy, resolved.rate, resolved.source, resolved.asOf]);
+      const isFallbackRow = auditedItem && auditedItem.trust !== "verified";
       r.eachCell((cell, col) => {
         cell.border = THIN_BORDER;
+        if (isFallbackRow) {
+          cell.fill = {
+            type: "pattern",
+            pattern: "solid",
+            fgColor: { argb: "FFFFFBEB" },
+          };
+        }
         if (col === 2) cell.numFmt = "0.000000";
       });
     }
