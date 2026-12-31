@@ -134,4 +134,17 @@ describe("workpaper pro modules", () => {
     });
     expect(report.reasons.some((r) => r.includes("zaključan"))).toBe(true);
   });
+
+  it("filters only locked accounts when onlyLocked is true", () => {
+    const lockedOnly = filterAccounts(baseAccounts, { onlyLocked: true });
+    expect(lockedOnly).toHaveLength(1);
+    expect(lockedOnly[0].id).toBe("2");
+    expect(lockedOnly[0].locked).toBe(true);
+
+    const lockedEur = filterAccounts(baseAccounts, {
+      onlyLocked: true,
+      currency: "EUR",
+    });
+    expect(lockedEur).toHaveLength(0);
+  });
 });
