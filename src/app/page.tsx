@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import type { FxExportAudit } from "@/lib/fx/rate-audit";
 import type { ClientProfile, ForeignAccount } from "@/lib/validation/schemas";
 import { maskAccountNumber } from "@/lib/validation/schemas";
 import type { StreamlinedAssessment } from "@/lib/tax-engine/streamlined";
@@ -53,7 +54,9 @@ const DEFAULT_ACCOUNTS: ForeignAccount[] = [
 ];
 
 export default function HomePage() {
-  const [profile, setProfile] = useState<ClientProfile>(DEFAULT_PROFILE);
+  const [fxAuditWarning, setFxAuditWarning] = useState<FxExportAudit | null>(null);
+const [isExporting, setIsExporting] = useState(false);
+const [profile, setProfile] = useState<ClientProfile>(DEFAULT_PROFILE);
   const [accounts, setAccounts] = useState<ForeignAccount[]>(DEFAULT_ACCOUNTS);
   const [csvErrors, setCsvErrors] = useState<CsvParseError[]>([]);
   const [evalData, setEvalData] = useState<EvalResponse | null>(null);
@@ -241,6 +244,46 @@ export default function HomePage() {
     ? Math.min(100, (evalData.fbar.aggregatePeakBalanceUsd / 10_000) * 100)
     : 0;
 
+  
+  async function handleExportWorkpaper(confirmFallback = false) {
+    setIsExporting(true);
+    try {
+      const res = await fetch("/api/export-workpaper", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(confirmFallback ? { "x-confirm-fx-fallback": "true" } : {}),
+        },
+        body: JSON.stringify({ profile, accounts }),
+      });
+
+      if (res.status === 409) {
+        const data = await res.json().catch(() => null);
+        if (data?.audit) {
+          setFxAuditWarning(data.audit as FxExportAudit);
+          return;
+        }
+      }
+
+      if (!res.ok) {
+        throw new Error(`Export failed (${res.status})`);
+      }
+
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `workpaper_${profile.clientCode || "EXPORT"}_${profile.taxYear}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setFxAuditWarning(null);
+    } finally {
+      setIsExporting(false);
+    }
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       {/* Sticky Top Bar */}
@@ -294,6 +337,36 @@ export default function HomePage() {
       </header>
 
       <main className="mx-auto max-w-7xl space-y-6 px-6 py-8">
+
+      {fxAuditWarning && (
+        <div className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+          <div className="font-semibold">FX upozorenje pre izvoza</div>
+          <p className="mt-1">{fxAuditWarning.summaryMessage}</p>
+          {fxAuditWarning.blockingCurrencies?.length > 0 && (
+            <p className="mt-1 text-xs">
+              Rizične valute: {fxAuditWarning.blockingCurrencies.join(", ")}
+            </p>
+          )}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={isExporting}
+              onClick={() => handleExportWorkpaper(true)}
+              className="rounded-lg bg-amber-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-800 disabled:opacity-50"
+            >
+              Potvrdi i preuzmi .xlsx
+            </button>
+            <button
+              type="button"
+              onClick={() => setFxAuditWarning(null)}
+              className="rounded-lg border border-amber-400 px-3 py-1.5 text-xs font-medium hover:bg-amber-100"
+            >
+              Otkaži
+            </button>
+          </div>
+        </div>
+      )}
+
         {toast && (
           <div
             className={`flex items-center justify-between rounded-xl border px-4 py-3 text-sm ${
