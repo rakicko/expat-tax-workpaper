@@ -1,0 +1,91 @@
+import { describe, expect, it } from "vitest";
+import { buildCsvDryRun, type WorkpaperAccountLike } from "@/lib/csv-dry-run";
+import { filterAccounts, summarizeWorkpaperHealth } from "@/lib/workpaper-audit";
+
+const baseAccounts: WorkpaperAccountLike[] = [
+  {
+    id: "1",
+    taxYear: 2025,
+    bankName: "Raiffeisen",
+    country: "RS",
+    accountNumberMasked: "****1234",
+    accountType: "CHECKING",
+    ownership: "SOLE",
+    currency: "EUR",
+    maxBalanceLocal: 1000,
+    yearEndBalanceLocal: 800,
+    locked: false,
+    fxSource: "LIVE",
+  },
+  {
+    id: "2",
+    taxYear: 2025,
+    bankName: "Wise",
+    country: "BE",
+    accountNumberMasked: "****9999",
+    accountType: "SAVINGS",
+    ownership: "SOLE",
+    currency: "RSD",
+    maxBalanceLocal: 50000,
+    yearEndBalanceLocal: 40000,
+    locked: true,
+    fxSource: "FALLBACK",
+  },
+];
+
+describe("workpaper pro modules", () => {
+  it("merges duplicates, respects locked rows, and skips invalid rows in dry-run", () => {
+    const report = buildCsvDryRun(
+      baseAccounts,
+      [
+        {
+          taxYear: 2025,
+          bank: "Raiffeisen",
+          country: "RS",
+          accountMasked: "****1234",
+          currency: "EUR",
+          maxBalanceLocal: 2500,
+          yearEndBalanceLocal: 1900,
+        },
+        {
+          taxYear: 2025,
+          bank: "Wise",
+          country: "BE",
+          accountMasked: "****9999",
+          currency: "RSD",
+          maxBalanceLocal: 90000,
+          yearEndBalanceLocal: 85000,
+        },
+        {
+          taxYear: 2025,
+          bank: "",
+          country: "DE",
+          accountMasked: "****0000",
+          currency: "EUR",
+          maxBalanceLocal: Number.NaN,
+          yearEndBalanceLocal: 0,
+        },
+      ],
+      2025
+    );
+
+    expect(report.mergedCount).toBe(1);
+    expect(report.skippedCount).toBe(2);
+    expect(report.mergedAccounts[0].maxBalanceLocal).toBe(2500);
+    expect(report.mergedAccounts[0].yearEndBalanceLocal).toBe(1900);
+    expect(report.mergedAccounts[1].maxBalanceLocal).toBe(50000);
+  });
+
+  it("filters accounts and summarizes export readiness", () => {
+    const filtered = filterAccounts(baseAccounts, { query: "wise", fxStatus: "FALLBACK" }, ["RSD"]);
+    expect(filtered).toHaveLength(1);
+    expect(filtered[0].bankName).toBe("Wise");
+
+    const health = summarizeWorkpaperHealth(baseAccounts, ["RSD"]);
+    expect(health.total).toBe(2);
+    expect(health.verified).toBe(1);
+    expect(health.fallback).toBe(1);
+    expect(health.locked).toBe(1);
+    expect(health.readyForExport).toBe(false);
+  });
+});

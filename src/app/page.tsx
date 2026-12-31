@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { buildCsvDryRun, type CsvDryRunReport } from "@/lib/csv-dry-run";
+import { summarizeWorkpaperHealth } from "@/lib/workpaper-audit";
 import { buildAnonymizedCpaSummary } from "@/lib/cpa-summary";
 import { parseSmartAccountsCsv } from "@/lib/csv/smart-import";
 import type { FxExportAudit } from "@/lib/fx/rate-audit";
@@ -59,6 +61,7 @@ export default function HomePage() {
   const [copiedCpaSummary, setCopiedCpaSummary] = useState(false);
 const [csvImportWarnings, setCsvImportWarnings] = useState<string[]>([]);
 const [csvImportError, setCsvImportError] = useState<string | null>(null);
+const [csvDryRunReport, setCsvDryRunReport] = useState<CsvDryRunReport | null>(null);
 const [fxAuditWarning, setFxAuditWarning] = useState<FxExportAudit | null>(null);
 const [isExporting, setIsExporting] = useState(false);
 const [exportError, setExportError] = useState<string | null>(null);
@@ -302,26 +305,13 @@ const [profile, setProfile] = useState<ClientProfile>(DEFAULT_PROFILE);
       }
       const report = parseSmartAccountsCsv(csvText);
       setCsvImportWarnings(report.warnings);
-      if (report.rows.length === 0) {
-        setCsvImportError("Nijedan validan račun nije pronađen u CSV fajlu.");
+      const dryRun = buildCsvDryRun(accounts, report.rows, profile.taxYear);
+      setCsvDryRunReport(dryRun);
+      if (dryRun.newRows.length === 0 && dryRun.mergedCount === 0) {
+        setCsvImportError("Nijedan validan račun nije pronađen ili su svi redovi zaključani.");
         return;
       }
-      setAccounts((prev) => {
-        const base = Array.isArray(prev) ? prev : [];
-        const stamped = report.rows.map((r, i) => ({
-          id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `csv-${Date.now()}-${i}`,
-          taxYear: r.taxYear ?? profile.taxYear,
-          bankName: r.bank,
-          country: r.country,
-          accountNumberMasked: r.accountMasked,
-          accountType: "CHECKING" as const,
-          ownership: "SOLE" as const,
-          currency: r.currency,
-          maxBalanceLocal: r.maxBalanceLocal,
-          yearEndBalanceLocal: r.yearEndBalanceLocal,
-        }));
-        return [...base, ...stamped];
-      });
+      setAccounts(dryRun.mergedAccounts);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Greška pri uvozu CSV fajla.";
       setCsvImportError(msg);
@@ -407,6 +397,23 @@ const [profile, setProfile] = useState<ClientProfile>(DEFAULT_PROFILE);
 
       <main className="mx-auto max-w-7xl space-y-6 px-6 py-8">
 
+      {(() => {
+        const h = summarizeWorkpaperHealth(accounts, fxAuditWarning?.blockingCurrencies ?? []);
+        return (
+          <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+            <span className="font-semibold text-slate-900">Audit status:</span>
+            <span>Ukupno: <b>{h.total}</b></span>
+            <span>Verifikovano: <b>{h.verified}</b></span>
+            <span>Fallback: <b>{h.fallback}</b></span>
+            <span>Zaključano: <b>{h.locked}</b></span>
+            <span className={h.readyForExport ? "text-emerald-700 font-semibold" : "text-amber-700 font-semibold"}>
+              {h.readyForExport ? "Spreman za export" : "Zahteva proveru"}
+            </span>
+          </div>
+        );
+      })()}
+
+
       <div className="mb-4 flex items-center gap-2">
         <button
           type="button"
@@ -458,6 +465,34 @@ const [profile, setProfile] = useState<ClientProfile>(DEFAULT_PROFILE);
           </div>
         </div>
       )}
+
+      {csvDryRunReport && (
+        <div className="mb-4 rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-xs text-emerald-950">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <div className="font-semibold">Dry-run CSV izveštaj</div>
+              <div className="mt-1">
+                Parsirano: <b>{csvDryRunReport.totalParsed}</b> · Novih: <b>{csvDryRunReport.newRows.length}</b> · Spojenih: <b>{csvDryRunReport.mergedCount}</b> · Preskočenih: <b>{csvDryRunReport.skippedCount}</b>
+              </div>
+              {csvDryRunReport.reasons.length > 0 && (
+                <ul className="mt-1 list-disc pl-5">
+                  {csvDryRunReport.reasons.slice(0, 5).map((r, i) => (
+                    <li key={i}>{r}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setCsvDryRunReport(null)}
+              className="shrink-0 rounded px-2 py-0.5 font-medium text-emerald-900 hover:bg-emerald-100"
+            >
+              Zatvori
+            </button>
+          </div>
+        </div>
+      )}
+
 
 
       
