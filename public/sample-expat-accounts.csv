@@ -1,0 +1,4 @@
+tax_year,bank_name,country,account_number,account_type,ownership,currency,max_balance_local,year_end_balance_local
+2025,Raiffeisen Bank,Serbia,RS35265000000012345678,CHECKING,SOLE,RSD,1450000,920000
+2025,N26 Bank,Germany,DE89370400440532013000,SAVINGS,JOINT_NRA_SPOUSE,EUR,18500,14200
+2025,Wise Europe,Belgium,BE68539007547034,OTHER,SOLE,EUR,6400,2100
