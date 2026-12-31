@@ -58,6 +58,7 @@ const DEFAULT_ACCOUNTS: ForeignAccount[] = [
 export default function HomePage() {
   const [copiedCpaSummary, setCopiedCpaSummary] = useState(false);
 const [csvImportWarnings, setCsvImportWarnings] = useState<string[]>([]);
+const [csvImportError, setCsvImportError] = useState<string | null>(null);
 const [fxAuditWarning, setFxAuditWarning] = useState<FxExportAudit | null>(null);
 const [isExporting, setIsExporting] = useState(false);
 const [profile, setProfile] = useState<ClientProfile>(DEFAULT_PROFILE);
@@ -290,25 +291,36 @@ const [profile, setProfile] = useState<ClientProfile>(DEFAULT_PROFILE);
 
   
   function handleSmartCsvTextImport(csvText: string) {
-    const report = parseSmartAccountsCsv(csvText);
-    setCsvImportWarnings(report.warnings);
-    if (report.rows.length > 0) {
+    setCsvImportError(null);
+    try {
+      if (typeof csvText !== "string" || !csvText.trim()) {
+        throw new Error("CSV fajl je prazan ili nečitljiv.");
+      }
+      const report = parseSmartAccountsCsv(csvText);
+      setCsvImportWarnings(report.warnings);
+      if (report.rows.length === 0) {
+        setCsvImportError("Nijedan validan račun nije pronađen u CSV fajlu.");
+        return;
+      }
       setAccounts((prev) => {
         const base = Array.isArray(prev) ? prev : [];
         const stamped = report.rows.map((r, i) => ({
-            id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `csv-${Date.now()}-${i}`,
-            taxYear: r.taxYear ?? profile.taxYear,
-            bankName: r.bank,
-            country: r.country,
-            accountNumberMasked: r.accountMasked,
-            accountType: "CHECKING" as const,
-            ownership: "SOLE" as const,
-            currency: r.currency,
-            maxBalanceLocal: r.maxBalanceLocal,
-            yearEndBalanceLocal: r.yearEndBalanceLocal,
-          }));
-          return [...base, ...stamped];
+          id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `csv-${Date.now()}-${i}`,
+          taxYear: r.taxYear ?? profile.taxYear,
+          bankName: r.bank,
+          country: r.country,
+          accountNumberMasked: r.accountMasked,
+          accountType: "CHECKING" as const,
+          ownership: "SOLE" as const,
+          currency: r.currency,
+          maxBalanceLocal: r.maxBalanceLocal,
+          yearEndBalanceLocal: r.yearEndBalanceLocal,
+        }));
+        return [...base, ...stamped];
       });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Greška pri uvozu CSV fajla.";
+      setCsvImportError(msg);
     }
   }
 
@@ -402,7 +414,15 @@ const [profile, setProfile] = useState<ClientProfile>(DEFAULT_PROFILE);
       </div>
 
 
-      {csvImportWarnings.length > 0 && (
+      
+      {csvImportError && (
+        <div className="mb-4 rounded-xl border border-rose-300 bg-rose-50 p-3 text-sm text-rose-950">
+          <div className="font-semibold">Greška pri CSV uvozu</div>
+          <p className="mt-1 text-xs">{csvImportError}</p>
+        </div>
+      )}
+
+{csvImportWarnings.length > 0 && (
         <div className="mb-4 rounded-xl border border-sky-300 bg-sky-50 p-3 text-sm text-sky-950">
           <div className="font-semibold">CSV uvoz — napomene</div>
           <ul className="mt-1 list-disc pl-5 text-xs">
