@@ -55,7 +55,8 @@ const DEFAULT_ACCOUNTS: ForeignAccount[] = [
 ];
 
 export default function HomePage() {
-  const [csvImportWarnings, setCsvImportWarnings] = useState<string[]>([]);
+  const [copiedCpaSummary, setCopiedCpaSummary] = useState(false);
+const [csvImportWarnings, setCsvImportWarnings] = useState<string[]>([]);
 const [fxAuditWarning, setFxAuditWarning] = useState<FxExportAudit | null>(null);
 const [isExporting, setIsExporting] = useState(false);
 const [profile, setProfile] = useState<ClientProfile>(DEFAULT_PROFILE);
@@ -310,6 +311,48 @@ const [profile, setProfile] = useState<ClientProfile>(DEFAULT_PROFILE);
     }
   }
 
+  
+  async function handleCopyAnonymizedCpaSummary() {
+    const list = Array.isArray(accounts) ? accounts : [];
+    const byCurrency = new Map<string, { count: number; maxLocal: number; endLocal: number }>();
+
+    for (const acc of list) {
+      const ccy = String(acc.currency || "UNK").toUpperCase();
+      const cur = byCurrency.get(ccy) ?? { count: 0, maxLocal: 0, endLocal: 0 };
+      cur.count += 1;
+      cur.maxLocal += Number(acc.maxBalanceLocal) || 0;
+      cur.endLocal += Number(acc.yearEndBalanceLocal) || 0;
+      byCurrency.set(ccy, cur);
+    }
+
+    const lines = [
+      `1040 Abroad — Anonymized CPA Summary (Tax Year: ${profile.taxYear})`,
+      `Accounts count: ${list.length}`,
+      ...Array.from(byCurrency.entries()).map(
+        ([ccy, v]) => `- ${ccy}: ${v.count} acct(s), max=${v.maxLocal.toFixed(2)}, yearEnd=${v.endLocal.toFixed(2)}`
+      ),
+      ...(fxAuditWarning ? [`FX Audit: ${fxAuditWarning.summaryMessage}`] : []),
+      "PII omitted: client name, code, full account/IBAN numbers.",
+    ];
+
+    const text = lines.join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+
+    setCopiedCpaSummary(true);
+    window.setTimeout(() => setCopiedCpaSummary(false), 2500);
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       {/* Sticky Top Bar */}
@@ -363,6 +406,17 @@ const [profile, setProfile] = useState<ClientProfile>(DEFAULT_PROFILE);
       </header>
 
       <main className="mx-auto max-w-7xl space-y-6 px-6 py-8">
+
+      <div className="mb-4 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={handleCopyAnonymizedCpaSummary}
+          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50"
+        >
+          {copiedCpaSummary ? "Kopirano (bez PII)" : "Kopiraj CPA sažetak"}
+        </button>
+      </div>
+
 
       {csvImportWarnings.length > 0 && (
         <div className="mb-4 rounded-xl border border-sky-300 bg-sky-50 p-3 text-sm text-sky-950">
